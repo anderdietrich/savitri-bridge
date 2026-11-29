@@ -277,6 +277,46 @@ class SV_Bridge_Content {
 	 * ------------------------------------------------------- */
 
 	/**
+	 * Manda um conteúdo para a lixeira ou apaga de vez.
+	 *
+	 * "trash" não existe em update(): a lixeira é operação própria do
+	 * WordPress, com os hooks dela.
+	 *
+	 * @param int  $id    ID.
+	 * @param bool $force Apagar de vez (sem passar pela lixeira).
+	 * @return array|WP_Error
+	 */
+	public static function apagar( $id, $force = false ) {
+		$id   = (int) $id;
+		$post = get_post( $id );
+
+		if ( ! $post ) {
+			return self::error( 'sv_bridge_not_found', 'Conteúdo não encontrado.', 404 );
+		}
+
+		if ( ! in_array( (string) $post->post_type, self::types(), true ) ) {
+			return self::error( 'sv_bridge_bad_type', 'Tipo não permitido: ' . $post->post_type . '.', 400 );
+		}
+
+		$titulo = (string) $post->post_title;
+		$tipo   = (string) $post->post_type;
+
+		$r = wp_delete_post( $id, (bool) $force );
+
+		if ( ! $r ) {
+			return self::error( 'sv_bridge_delete_failed', 'Falha ao apagar.', 500 );
+		}
+
+		return array(
+			'id'      => $id,
+			'tipo'    => $tipo,
+			'titulo'  => $titulo,
+			'lixeira' => ! $force,
+			'apagado' => true,
+		);
+	}
+
+	/**
 	 * Grava sem o kses podar HTML (iframes, shortcodes, blocos).
 	 *
 	 * @param string $function wp_insert_post ou wp_update_post.

@@ -393,6 +393,127 @@ class SV_Bridge_MCP {
 					'required'   => array(),
 				),
 			),
+			array(
+				'name'        => 'wp_delete_post',
+				'description' => 'Manda um post ou página para a lixeira (padrão) ou apaga de vez com force. Use para despublicar de verdade.',
+				'inputSchema' => array(
+					'type'       => 'object',
+					'properties' => array(
+						'id'    => array( 'type' => 'integer', 'description' => 'ID do post ou página.' ),
+						'force' => array( 'type' => 'boolean', 'description' => 'Apagar definitivamente, sem passar pela lixeira.', 'default' => false ),
+					),
+					'required'   => array( 'id' ),
+				),
+			),
+			array(
+				'name'        => 'wp_list_media',
+				'description' => 'Lista as imagens da biblioteca de mídia, com título, alt, legenda, descrição, peso e onde cada uma é usada.',
+				'inputSchema' => array(
+					'type'       => 'object',
+					'properties' => array(
+						'mime'   => array( 'type' => 'string', 'description' => 'Filtrar por tipo, ex.: "image/png". Vazio = todas as imagens.' ),
+						'search' => array( 'type' => 'string', 'description' => 'Busca por texto no título/nome.' ),
+						'limit'  => array( 'type' => 'integer', 'description' => 'Máximo de itens (até 500).', 'default' => 100 ),
+						'offset' => array( 'type' => 'integer', 'description' => 'Pular os primeiros N.', 'default' => 0 ),
+					),
+					'required'   => array(),
+				),
+			),
+			array(
+				'name'        => 'wp_get_media',
+				'description' => 'Dados de uma imagem da biblioteca: arquivo, URL, dimensões, peso, alt, legenda, descrição e onde está usada.',
+				'inputSchema' => array(
+					'type'       => 'object',
+					'properties' => array( 'id' => array( 'type' => 'integer', 'description' => 'ID do anexo.' ) ),
+					'required'   => array( 'id' ),
+				),
+			),
+			array(
+				'name'        => 'wp_update_media',
+				'description' => 'Preenche título, texto alternativo (alt), legenda e descrição de uma imagem.',
+				'inputSchema' => array(
+					'type'       => 'object',
+					'properties' => array(
+						'id'        => array( 'type' => 'integer', 'description' => 'ID do anexo.' ),
+						'titulo'    => array( 'type' => 'string', 'description' => 'Título.' ),
+						'alt'       => array( 'type' => 'string', 'description' => 'Texto alternativo (leitor de tela e SEO).' ),
+						'legenda'   => array( 'type' => 'string', 'description' => 'Legenda exibida abaixo da imagem.' ),
+						'descricao' => array( 'type' => 'string', 'description' => 'Descrição na biblioteca de mídia.' ),
+					),
+					'required'   => array( 'id' ),
+				),
+			),
+			array(
+				'name'        => 'wp_rename_media',
+				'description' => 'Renomeia o arquivo da imagem (e o slug/título). A URL muda: use wp_replace_media_url depois.',
+				'inputSchema' => array(
+					'type'       => 'object',
+					'properties' => array(
+						'id'     => array( 'type' => 'integer', 'description' => 'ID do anexo.' ),
+						'nome'   => array( 'type' => 'string', 'description' => 'Novo nome, sem extensão, ex.: "equipe-savitri-reuniao".' ),
+						'titulo' => array( 'type' => 'boolean', 'description' => 'Usar o nome como título também.', 'default' => true ),
+					),
+					'required'   => array( 'id', 'nome' ),
+				),
+			),
+			array(
+				'name'        => 'wp_upload_media',
+				'description' => 'Envia uma imagem nova para a biblioteca de mídia a partir de base64 (aceita data URI) e devolve o id e a URL. PNG/JPEG viram WebP por padrão; SVG é recusado.',
+				'inputSchema' => array(
+					'type'       => 'object',
+					'properties' => array(
+						'nome'      => array( 'type' => 'string', 'description' => 'Nome do arquivo, com ou sem extensão. Ex.: "capa-post-jornada".' ),
+						'dados'     => array( 'type' => 'string', 'description' => 'Conteúdo do arquivo em base64, ou a data URI inteira.' ),
+						'titulo'    => array( 'type' => 'string', 'description' => 'Título do anexo (padrão: o nome).' ),
+						'alt'       => array( 'type' => 'string', 'description' => 'Texto alternativo.' ),
+						'legenda'   => array( 'type' => 'string', 'description' => 'Legenda.' ),
+						'descricao' => array( 'type' => 'string', 'description' => 'Descrição na biblioteca.' ),
+						'parent'    => array( 'type' => 'integer', 'description' => 'ID do post/página a que a imagem se vincula.' ),
+						'webp'      => array( 'type' => 'boolean', 'description' => 'Converter PNG/JPEG para WebP na entrada.', 'default' => true ),
+						'qualidade' => array( 'type' => 'integer', 'description' => 'Qualidade 1-100. Vazio = automático (PNG sem perda, JPEG 82). PNG abaixo de 90 é elevado a 90.' ),
+						'sem_perda' => array( 'type' => 'boolean', 'description' => 'Forçar WebP sem perda.', 'default' => false ),
+					),
+					'required'   => array( 'nome', 'dados' ),
+				),
+			),
+			array(
+				'name'        => 'wp_convert_media_webp',
+				'description' => 'Converte uma imagem PNG/JPEG para WebP, criando um anexo novo e devolvendo o mapa de URLs (antes/depois) e a economia.',
+				'inputSchema' => array(
+					'type'       => 'object',
+					'properties' => array(
+						'id'        => array( 'type' => 'integer', 'description' => 'ID do anexo original.' ),
+						'qualidade' => array( 'type' => 'integer', 'description' => 'Qualidade 0-100.', 'default' => 82 ),
+						'sem_perda' => array( 'type' => 'boolean', 'description' => 'WebP sem perda (maior, idêntico ao original).', 'default' => false ),
+					),
+					'required'   => array( 'id' ),
+				),
+			),
+			array(
+				'name'        => 'wp_replace_media_url',
+				'description' => 'Troca uma URL de imagem por outra em posts, páginas e dados do Elementor.',
+				'inputSchema' => array(
+					'type'       => 'object',
+					'properties' => array(
+						'de'   => array( 'type' => 'string', 'description' => 'URL antiga.' ),
+						'para' => array( 'type' => 'string', 'description' => 'URL nova.' ),
+						'seco' => array( 'type' => 'boolean', 'description' => 'Só listar o que mudaria, sem gravar.', 'default' => false ),
+					),
+					'required'   => array( 'de', 'para' ),
+				),
+			),
+			array(
+				'name'        => 'wp_delete_media',
+				'description' => 'Apaga uma imagem da biblioteca e o arquivo do disco. Recusa se ainda estiver em uso, a menos que force.',
+				'inputSchema' => array(
+					'type'       => 'object',
+					'properties' => array(
+						'id'    => array( 'type' => 'integer', 'description' => 'ID do anexo.' ),
+						'force' => array( 'type' => 'boolean', 'description' => 'Apagar mesmo em uso.', 'default' => false ),
+					),
+					'required'   => array( 'id' ),
+				),
+			),
 		);
 	}
 
@@ -473,7 +594,7 @@ class SV_Bridge_MCP {
 		$name = isset( $params['name'] ) ? (string) $params['name'] : '';
 		$args = isset( $params['arguments'] ) && is_array( $params['arguments'] ) ? $params['arguments'] : array();
 
-		$write_tools = array( 'wp_write_file', 'wp_delete_file', 'wp_unzip', 'wp_toggle_plugin', 'wp_activate_theme', 'wp_create_post', 'wp_update_post' );
+		$write_tools = array( 'wp_write_file', 'wp_delete_file', 'wp_unzip', 'wp_toggle_plugin', 'wp_activate_theme', 'wp_create_post', 'wp_update_post', 'wp_update_media', 'wp_rename_media', 'wp_convert_media_webp', 'wp_replace_media_url', 'wp_delete_media', 'wp_upload_media', 'wp_delete_post' );
 
 		if ( in_array( $name, $write_tools, true ) && sv_bridge_is_readonly() ) {
 			return $this->rpc_result(
@@ -563,6 +684,73 @@ class SV_Bridge_MCP {
 				}
 
 				return SV_Bridge_Content::update( (int) $args['id'], $args );
+
+			case 'wp_delete_post':
+				if ( empty( $args['id'] ) ) {
+					return new WP_Error( 'sv_mcp_missing_id', 'Informe o id do conteúdo.' );
+				}
+
+				return SV_Bridge_Content::apagar( (int) $args['id'], ! empty( $args['force'] ) );
+
+			case 'wp_upload_media':
+				return SV_Bridge_Media::enviar(
+					array(
+						'nome'      => isset( $args['nome'] ) ? (string) $args['nome'] : '',
+						'dados'     => isset( $args['dados'] ) ? (string) $args['dados'] : '',
+						'titulo'    => $args['titulo'] ?? '',
+						'alt'       => $args['alt'] ?? '',
+						'legenda'   => $args['legenda'] ?? '',
+						'descricao' => $args['descricao'] ?? '',
+						'parent'    => $args['parent'] ?? 0,
+						'webp'      => $args['webp'] ?? true,
+						'qualidade' => $args['qualidade'] ?? 0,
+						'sem_perda' => $args['sem_perda'] ?? false,
+					)
+				);
+
+			case 'wp_list_media':
+				return SV_Bridge_Media::listar( $args );
+
+			case 'wp_get_media':
+				return SV_Bridge_Media::dados( isset( $args['id'] ) ? (int) $args['id'] : 0 );
+
+			case 'wp_update_media':
+				return SV_Bridge_Media::atualizar(
+					isset( $args['id'] ) ? (int) $args['id'] : 0,
+					array(
+						'titulo'    => $args['titulo'] ?? null,
+						'alt'       => $args['alt'] ?? null,
+						'legenda'   => $args['legenda'] ?? null,
+						'descricao' => $args['descricao'] ?? null,
+					)
+				);
+
+			case 'wp_rename_media':
+				return SV_Bridge_Media::renomear(
+					isset( $args['id'] ) ? (int) $args['id'] : 0,
+					isset( $args['nome'] ) ? (string) $args['nome'] : '',
+					! isset( $args['titulo'] ) || $args['titulo']
+				);
+
+			case 'wp_convert_media_webp':
+				return SV_Bridge_Media::converter_webp(
+					isset( $args['id'] ) ? (int) $args['id'] : 0,
+					isset( $args['qualidade'] ) ? (int) $args['qualidade'] : 82,
+					! empty( $args['sem_perda'] )
+				);
+
+			case 'wp_replace_media_url':
+				return SV_Bridge_Media::substituir(
+					isset( $args['de'] ) ? (string) $args['de'] : '',
+					isset( $args['para'] ) ? (string) $args['para'] : '',
+					! empty( $args['seco'] )
+				);
+
+			case 'wp_delete_media':
+				return SV_Bridge_Media::apagar(
+					isset( $args['id'] ) ? (int) $args['id'] : 0,
+					! empty( $args['force'] )
+				);
 
 			case 'wp_site_info':
 				return array(

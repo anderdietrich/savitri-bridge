@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Savitri Bridge
  * Description:       Conecta este WordPress a um assistente por MCP: ler e editar arquivos de temas e plugins, ativar tema e plugins. Chave gerada em Configurações → Savitri Bridge.
- * Version:           2.7.0
+ * Version:           2.9.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Anderson Dietrich
@@ -14,7 +14,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'SV_BRIDGE_VERSION', '2.7.0' );
+define( 'SV_BRIDGE_VERSION', '2.9.0' );
 define( 'SV_BRIDGE_FILE', __FILE__ );
 define( 'SV_BRIDGE_DIR', plugin_dir_path( __FILE__ ) );
 
@@ -24,6 +24,7 @@ require_once SV_BRIDGE_DIR . 'includes/class-sv-bridge-paths.php';
 require_once SV_BRIDGE_DIR . 'includes/class-sv-bridge-log.php';
 require_once SV_BRIDGE_DIR . 'includes/class-sv-bridge-auth.php';
 require_once SV_BRIDGE_DIR . 'includes/class-sv-bridge-content.php';
+require_once SV_BRIDGE_DIR . 'includes/class-sv-bridge-media.php';
 require_once SV_BRIDGE_DIR . 'includes/class-sv-bridge-mcp.php';
 require_once SV_BRIDGE_DIR . 'includes/class-sv-bridge-rest.php';
 require_once SV_BRIDGE_DIR . 'includes/class-sv-bridge-update.php';

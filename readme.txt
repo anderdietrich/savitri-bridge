@@ -4,7 +4,7 @@ Tags: mcp, rest, files, theme, plugin
 Requires at least: 6.0
 Tested up to: 6.9
 Requires PHP: 7.4
-Stable tag: 2.6.1
+Stable tag: 2.9.0
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -63,6 +63,14 @@ A constante tem prioridade sobre as chaves criadas na tela e desliga a tabela.
 - wp_get_post — lê um conteúdo por ID (com HTML, taxonomias e template)
 - wp_create_post — cria post ou página (rascunho por padrão, "publish" publica)
 - wp_update_post — edita conteúdo, status, taxonomias, template e meta
+- wp_list_media — lista imagens da biblioteca (tipo, busca, limite)
+- wp_get_media — dados de uma imagem (URL, dimensões, alt, onde é usada)
+- wp_update_media — título, alt, legenda e descrição
+- wp_upload_media — envia imagem nova por base64 (PNG/JPEG → WebP por padrão; SVG recusado)
+- wp_rename_media — renomeia o arquivo e o slug
+- wp_convert_media_webp — converte PNG/JPEG em WebP criando um anexo novo
+- wp_replace_media_url — troca uma URL de imagem por outra (conteúdo + Elementor)
+- wp_delete_media — apaga a imagem (recusa se estiver em uso, a menos que force)
 
 == Rotas REST auxiliares ==
 
@@ -86,6 +94,9 @@ Autenticação: X-SV-Bridge-Key: <chave> ou Authorization: Bearer <chave>
 - GET  /post?id=123&with_meta=1
 - POST /post   { type, title, content, status, slug, categories, tags, template, meta }
 - PUT  /post   { id, title, content, status, ... }
+- GET  /media?mime=image/png&search=&limit=100
+- POST /media  { action: "upload", nome, dados (base64), alt, titulo, legenda, descricao, parent, webp, qualidade, sem_perda }
+- POST /media  { action: "update" | "rename" | "webp" | "replace" | "delete", id, ... }
 
 == Segurança ==
 

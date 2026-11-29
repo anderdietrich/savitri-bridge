@@ -211,6 +211,133 @@ class SV_Bridge_REST {
 				),
 			)
 		);
+
+		// Mídia: listar (GET) e operar (POST com "action").
+		register_rest_route(
+			self::NS,
+			'/media',
+			array(
+				array(
+					'methods'             => 'GET',
+					'callback'            => array( $this, 'media_list' ),
+					'permission_callback' => $auth,
+				),
+				array(
+					'methods'             => 'POST',
+					'callback'            => array( $this, 'media_action' ),
+					'permission_callback' => $auth,
+				),
+			)
+		);
+	}
+
+	/**
+	 * Lista imagens da biblioteca.
+	 *
+	 * @param WP_REST_Request $request Requisição.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function media_list( $request ) {
+		return new WP_REST_Response(
+			SV_Bridge_Media::listar(
+				array(
+					'mime'   => (string) $request->get_param( 'mime' ),
+					'search' => (string) $request->get_param( 'search' ),
+					'limit'  => (int) ( $request->get_param( 'limit' ) ?: 100 ),
+					'offset' => (int) $request->get_param( 'offset' ),
+				)
+			),
+			200
+		);
+	}
+
+	/**
+	 * Ações de mídia: get, update, rename, webp, replace, delete.
+	 *
+	 * @param WP_REST_Request $request Requisição.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function media_action( $request ) {
+		if ( $this->readonly_blocked() ) {
+			return $this->readonly_error();
+		}
+
+		$acao = (string) $request->get_param( 'action' );
+		$id   = (int) $request->get_param( 'id' );
+
+		switch ( $acao ) {
+			case 'get':
+				$r = SV_Bridge_Media::dados( $id );
+				break;
+
+			case 'update':
+				$r = SV_Bridge_Media::atualizar(
+					$id,
+					array(
+						'titulo'    => $request->get_param( 'titulo' ),
+						'alt'       => $request->get_param( 'alt' ),
+						'legenda'   => $request->get_param( 'legenda' ),
+						'descricao' => $request->get_param( 'descricao' ),
+					)
+				);
+				break;
+
+			case 'rename':
+				$r = SV_Bridge_Media::renomear(
+					$id,
+					(string) $request->get_param( 'nome' ),
+					null === $request->get_param( 'titulo' ) ? true : (bool) $request->get_param( 'titulo' )
+				);
+				break;
+
+			case 'upload':
+				$r = SV_Bridge_Media::enviar(
+					array(
+						'nome'      => (string) $request->get_param( 'nome' ),
+						'dados'     => (string) $request->get_param( 'dados' ),
+						'titulo'    => $request->get_param( 'titulo' ),
+						'alt'       => $request->get_param( 'alt' ),
+						'legenda'   => $request->get_param( 'legenda' ),
+						'descricao' => $request->get_param( 'descricao' ),
+						'parent'    => (int) $request->get_param( 'parent' ),
+						'webp'      => null === $request->get_param( 'webp' ) ? true : (bool) $request->get_param( 'webp' ),
+						'qualidade' => (int) $request->get_param( 'qualidade' ),
+						'sem_perda' => (bool) $request->get_param( 'sem_perda' ),
+					)
+				);
+				break;
+
+			case 'webp':
+				$r = SV_Bridge_Media::converter_webp(
+					$id,
+					(int) ( $request->get_param( 'qualidade' ) ?: 82 ),
+					(bool) $request->get_param( 'sem_perda' )
+				);
+				break;
+
+			case 'replace':
+				$r = SV_Bridge_Media::substituir(
+					(string) $request->get_param( 'de' ),
+					(string) $request->get_param( 'para' ),
+					(bool) $request->get_param( 'seco' )
+				);
+				break;
+
+			case 'delete':
+				$r = SV_Bridge_Media::apagar( $id, (bool) $request->get_param( 'force' ) );
+				break;
+
+			default:
+				$r = new WP_Error( 'sv_media_acao', 'Ação desconhecida. Use get, upload, update, rename, webp, replace ou delete.', array( 'status' => 400 ) );
+		}
+
+		if ( is_wp_error( $r ) ) {
+			return $this->fail( $r );
+		}
+
+		SV_Bridge_Log::add( 'mídia', $request->get_route(), $acao . ( $id ? ' #' . $id : '' ) );
+
+		return new WP_REST_Response( $r, 200 );
 	}
 
 	/**
