@@ -116,6 +116,10 @@ e revogue quando o trabalho terminar.
 
 == Changelog ==
 
+= 2.9.1 =
+* Consulta de versão pelo feed de releases do GitHub (releases.atom), que não consome cota da API. A API anônima limita por IP e a hospedagem compartilha o IP, o que deixava o painel em "Sem verificação" e o aviso "Não foi possível consultar o GitHub".
+* A API ficou como reserva, só para o nome exato do .zip anexado; sem ela o pacote da etiqueta serve.
+
 = 2.6.1 =
 * Rede de segurança para avisos que a captura não pega (plugins que injetam o HTML por
   JavaScript, como o Site Kit): um trecho de JS move qualquer aviso que apareça fora do lugar para

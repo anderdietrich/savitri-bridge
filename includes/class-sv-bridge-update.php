@@ -3,8 +3,17 @@
  * Atualização pelo GitHub: descobre a versão publicada e entrega ao WordPress
  * no formato que ele já entende (transient update_plugins).
  *
- * O repositório é público, então a consulta e o download do .zip funcionam sem
- * autenticação nenhuma.
+ * Duas fontes, nesta ordem:
+ *
+ * 1. O feed de releases (`releases.atom`), que o GitHub serve como página
+ *    comum e NÃO consome cota da API. É a fonte principal de propósito: o
+ *    servidor sai por um IP compartilhado da hospedagem e a API anônima
+ *    limita por IP (60 por hora), então essa cota acaba para todo mundo ao
+ *    mesmo tempo — e o painel ficava "Sem verificação" sem motivo.
+ * 2. A API do GitHub, como reserva (traz os assets, ou seja, o nome exato do
+ *    .zip anexado à release).
+ *
+ * Os repositórios são públicos: nenhuma das duas fontes pede credencial.
  *
  * @package savitri-file-bridge
  */
@@ -30,49 +39,41 @@ function sv_bridge_plugin_basename() {
 }
 
 /**
- * Faz uma chamada à API do GitHub, com cache curto.
+ * Faz uma requisição, com cache curto por chave.
  *
- * @param string $path Caminho depois de https://api.github.com/.
+ * @param string $url   Endereço.
+ * @param string $chave Chave do cache.
  * @param bool   $fresh Ignorar o cache.
- * @return array|WP_Error Resposta decodificada.
+ * @return array|WP_Error Corpo em texto.
  */
-function sv_bridge_github_api( $path, $fresh = false ) {
-	$repo = sv_bridge_github_repo();
-
-	if ( '' === $repo ) {
-		return new WP_Error( 'sv_gh_no_repo', __( 'Repositório do GitHub não configurado.', 'savitri-file-bridge' ) );
-	}
-
-	$key = 'sv_bridge_gh_' . md5( $repo . '|' . $path );
-
+function sv_bridge_remote( $url, $chave, $fresh = false ) {
 	if ( $fresh ) {
-		delete_transient( $key );
+		delete_transient( $chave );
 	}
 
-	$cached = get_transient( $key );
+	$cached = get_transient( $chave );
 
-	if ( is_array( $cached ) ) {
-		return $cached;
+	if ( is_string( $cached ) && '' !== $cached ) {
+		return array( 'code' => 200, 'body' => $cached, 'cached' => true );
 	}
 
-	$args = array(
-		'timeout' => 15,
-		'headers' => array(
-			'Accept'               => 'application/vnd.github+json',
-			'X-GitHub-Api-Version' => '2022-11-28',
-			'User-Agent'           => 'savitri-file-bridge/' . SV_BRIDGE_VERSION,
-		),
+	$response = wp_remote_get(
+		$url,
+		array(
+			'timeout' => 15,
+			'headers' => array(
+				'Accept'     => 'application/atom+xml,application/json;q=0.9,*/*;q=0.8',
+				'User-Agent' => 'savitri-file-bridge/' . SV_BRIDGE_VERSION,
+			),
+		)
 	);
-
-	$url      = 'https://api.github.com/repos/' . $repo . $path;
-	$response = wp_remote_get( $url, $args );
 
 	if ( is_wp_error( $response ) ) {
 		return $response;
 	}
 
 	$code = (int) wp_remote_retrieve_response_code( $response );
-	$body = json_decode( (string) wp_remote_retrieve_body( $response ), true );
+	$body = (string) wp_remote_retrieve_body( $response );
 
 	if ( 404 === $code ) {
 		return new WP_Error(
@@ -81,11 +82,11 @@ function sv_bridge_github_api( $path, $fresh = false ) {
 		);
 	}
 
-	if ( 401 === $code || 403 === $code ) {
-		return new WP_Error( 'sv_gh_auth', __( 'O GitHub recusou a consulta (limite de acessos da API). Tente mais tarde.', 'savitri-file-bridge' ) );
+	if ( 403 === $code || 429 === $code ) {
+		return new WP_Error( 'sv_gh_auth', __( 'O GitHub recusou a consulta (limite de acessos). Tente mais tarde.', 'savitri-file-bridge' ) );
 	}
 
-	if ( $code < 200 || $code >= 300 || ! is_array( $body ) ) {
+	if ( $code < 200 || $code >= 300 ) {
 		return new WP_Error(
 			'sv_gh_http',
 			sprintf(
@@ -96,9 +97,9 @@ function sv_bridge_github_api( $path, $fresh = false ) {
 		);
 	}
 
-	set_transient( $key, $body, 15 * MINUTE_IN_SECONDS );
+	set_transient( $chave, $body, 15 * MINUTE_IN_SECONDS );
 
-	return $body;
+	return array( 'code' => $code, 'body' => $body );
 }
 
 /**
@@ -120,10 +121,144 @@ function sv_bridge_clean_version( $tag ) {
 }
 
 /**
+ * Versão publicada, lida do feed de releases (sem cota).
+ *
+ * @param bool $fresh Ignorar o cache.
+ * @return array|WP_Error
+ */
+function sv_bridge_github_feed( $fresh = false ) {
+	$repo = sv_bridge_github_repo();
+	$url  = 'https://github.com/' . $repo . '/releases.atom';
+	$r    = sv_bridge_remote( $url, 'sv_bridge_feed_' . md5( $repo ), $fresh );
+
+	if ( is_wp_error( $r ) ) {
+		return $r;
+	}
+
+	$xml = (string) $r['body'];
+
+	if ( false === strpos( $xml, '<entry' ) ) {
+		return new WP_Error( 'sv_gh_empty', __( 'Nenhuma versão publicada encontrada no repositório.', 'savitri-file-bridge' ) );
+	}
+
+	preg_match_all( '#<entry>(.*?)</entry>#s', $xml, $entradas );
+
+	$melhor = null;
+
+	foreach ( (array) $entradas[1] as $entrada ) {
+		if ( ! preg_match( '#/releases/tag/([^"<]+)#', $entrada, $tag ) ) {
+			continue;
+		}
+
+		$rotulo = rawurldecode( $tag[1] );
+		$versao = sv_bridge_clean_version( $rotulo );
+
+		if ( null === $melhor || version_compare( $versao, $melhor['version'], '>' ) ) {
+			$corpo  = '';
+			$titulo = '';
+			$data   = '';
+
+			if ( preg_match( '#<content[^>]*>(.*?)</content>#s', $entrada, $c ) ) {
+				$corpo = trim( (string) html_entity_decode( $c[1], ENT_QUOTES, 'UTF-8' ) );
+				$corpo = trim( (string) preg_replace( '#</p>\s*<p>#', "\n\n", $corpo ) );
+				$corpo = trim( (string) preg_replace( '#<[^>]+>#', '', $corpo ) );
+			}
+
+			if ( preg_match( '#<title>(.*?)</title>#s', $entrada, $t ) ) {
+				$titulo = trim( (string) html_entity_decode( $t[1], ENT_QUOTES, 'UTF-8' ) );
+			}
+
+			if ( preg_match( '#<updated>(.*?)</updated>#s', $entrada, $d ) ) {
+				$data = trim( $d[1] );
+			}
+
+			$melhor = array(
+				'version'      => $versao,
+				'tag'          => $rotulo,
+				'zip'          => '',
+				'html_url'     => 'https://github.com/' . $repo . '/releases/tag/' . rawurlencode( $rotulo ),
+				'body'         => '' !== $titulo ? $titulo . ( '' !== $corpo ? "\n\n" . $corpo : '' ) : $corpo,
+				'published_at' => $data,
+				'source'       => 'feed',
+			);
+		}
+	}
+
+	return null === $melhor
+		? new WP_Error( 'sv_gh_empty', __( 'Nenhuma versão publicada encontrada no repositório.', 'savitri-file-bridge' ) )
+		: $melhor;
+}
+
+/**
+ * Faz uma chamada à API do GitHub, com cache curto.
+ *
+ * Fonte de reserva: só para completar o endereço exato do .zip anexado.
+ *
+ * @param string $path Caminho depois de https://api.github.com/.
+ * @param bool   $fresh Ignorar o cache.
+ * @return array|WP_Error Resposta decodificada.
+ */
+function sv_bridge_github_api( $path, $fresh = false ) {
+	$repo = sv_bridge_github_repo();
+
+	if ( '' === $repo ) {
+		return new WP_Error( 'sv_gh_no_repo', __( 'Repositório do GitHub não configurado.', 'savitri-file-bridge' ) );
+	}
+
+	$r = sv_bridge_remote( 'https://api.github.com/repos/' . $repo . $path, 'sv_bridge_gh_' . md5( $repo . '|' . $path ), $fresh );
+
+	if ( is_wp_error( $r ) ) {
+		return $r;
+	}
+
+	$body = json_decode( (string) $r['body'], true );
+
+	if ( ! is_array( $body ) ) {
+		return new WP_Error(
+			'sv_gh_http',
+			__( 'O GitHub respondeu algo que não entendi.', 'savitri-file-bridge' )
+		);
+	}
+
+	return $body;
+}
+
+/**
+ * Endereço do .zip de uma etiqueta, procurado na API.
+ *
+ * Devolve string vazia quando não dá para saber (cota estourada, rede fora):
+ * o chamador cai no pacote que o próprio GitHub gera para a etiqueta.
+ *
+ * @param string $tag Etiqueta, como "v2.9.1".
+ * @return string
+ */
+function sv_bridge_github_zip( $tag ) {
+	$releases = sv_bridge_github_api( '/releases?per_page=10' );
+
+	if ( is_wp_error( $releases ) ) {
+		return '';
+	}
+
+	foreach ( (array) $releases as $release ) {
+		if ( ! is_array( $release ) || ( $release['tag_name'] ?? '' ) !== $tag ) {
+			continue;
+		}
+
+		foreach ( (array) ( $release['assets'] ?? array() ) as $asset ) {
+			if ( isset( $asset['name'] ) && '.zip' === substr( (string) $asset['name'], -4 ) ) {
+				return (string) $asset['browser_download_url'];
+			}
+		}
+	}
+
+	return '';
+}
+
+/**
  * Versão publicada mais recente, com o endereço do .zip.
  *
- * Prefere releases (com o .zip anexado); se não houver, usa tags, cujo pacote
- * é gerado pelo próprio GitHub.
+ * O feed decide qual é a versão; a API, quando responde, diz qual é o arquivo
+ * exato anexado àquela release. Sem API, o pacote da etiqueta serve.
  *
  * @param bool $fresh Ignorar o cache.
  * @return array|WP_Error
@@ -131,88 +266,71 @@ function sv_bridge_clean_version( $tag ) {
 function sv_bridge_github_latest( $fresh = false ) {
 	$repo = sv_bridge_github_repo();
 
-	if ( '' === $repo ) {
-		return new WP_Error( 'sv_gh_no_repo', __( 'Repositório do GitHub não configurado.', 'savitri-file-bridge' ) );
+	$feed = sv_bridge_github_feed( $fresh );
+
+	if ( ! is_wp_error( $feed ) ) {
+		if ( '' === $feed['zip'] ) {
+			$zip = sv_bridge_github_zip( $feed['tag'] );
+
+			$feed['zip'] = '' !== $zip
+				? $zip
+				: 'https://api.github.com/repos/' . $repo . '/zipball/' . rawurlencode( $feed['tag'] );
+		}
+
+		return $feed;
+	}
+
+	// Repositório inexistente: não adianta tentar a API.
+	if ( 'sv_gh_not_found' === $feed->get_error_code() ) {
+		return $feed;
 	}
 
 	$releases = sv_bridge_github_api( '/releases?per_page=10', $fresh );
 
-	// Falha de credencial não se resolve tentando as tags: devolve o erro certo.
-	if ( is_wp_error( $releases ) && 'sv_gh_auth' === $releases->get_error_code() ) {
-		return $releases;
+	if ( is_wp_error( $releases ) ) {
+		return $feed;
 	}
 
-	if ( ! is_wp_error( $releases ) && is_array( $releases ) && $releases ) {
-		$best = null;
+	$melhor = null;
 
-		foreach ( $releases as $release ) {
-			if ( ! is_array( $release ) || ! empty( $release['draft'] ) ) {
-				continue;
-			}
+	foreach ( (array) $releases as $release ) {
+		if ( ! is_array( $release ) || ! empty( $release['draft'] ) ) {
+			continue;
+		}
 
-			$version = sv_bridge_clean_version( $release['tag_name'] ?? '' );
+		$versao = sv_bridge_clean_version( $release['tag_name'] ?? '' );
 
-			if ( null === $best || version_compare( $version, $best['version'], '>' ) ) {
-				$zip = '';
+		if ( null === $melhor || version_compare( $versao, $melhor['version'], '>' ) ) {
+			$zip = '';
 
-				foreach ( (array) ( $release['assets'] ?? array() ) as $asset ) {
-					if ( isset( $asset['name'] ) && '.zip' === substr( (string) $asset['name'], -4 ) ) {
-						$zip = (string) $asset['browser_download_url'];
-						break;
-					}
+			foreach ( (array) ( $release['assets'] ?? array() ) as $asset ) {
+				if ( isset( $asset['name'] ) && '.zip' === substr( (string) $asset['name'], -4 ) ) {
+					$zip = (string) $asset['browser_download_url'];
+					break;
 				}
-
-				$best = array(
-					'version'      => $version,
-					'tag'          => (string) ( $release['tag_name'] ?? '' ),
-					'zip'          => $zip,
-					'html_url'     => (string) ( $release['html_url'] ?? '' ),
-					'body'         => (string) ( $release['body'] ?? '' ),
-					'published_at' => (string) ( $release['published_at'] ?? '' ),
-					'source'       => 'release',
-				);
 			}
-		}
 
-		if ( null !== $best ) {
-			return $best;
-		}
-	}
-
-	$tags = sv_bridge_github_api( '/tags?per_page=20', $fresh );
-
-	if ( is_wp_error( $tags ) ) {
-		return $tags;
-	}
-
-	$best = null;
-
-	foreach ( (array) $tags as $tag ) {
-		$version = sv_bridge_clean_version( $tag['name'] ?? '' );
-
-		if ( null === $best || version_compare( $version, $best['version'], '>' ) ) {
-			$best = array(
-				'version'      => $version,
-				'tag'          => (string) ( $tag['name'] ?? '' ),
-				'zip'          => '',
-				'html_url'     => 'https://github.com/' . $repo . '/tree/' . rawurlencode( (string) ( $tag['name'] ?? '' ) ),
-				'body'         => '',
-				'published_at' => '',
-				'source'       => 'tag',
+			$melhor = array(
+				'version'      => $versao,
+				'tag'          => (string) ( $release['tag_name'] ?? '' ),
+				'zip'          => $zip,
+				'html_url'     => (string) ( $release['html_url'] ?? '' ),
+				'body'         => (string) ( $release['body'] ?? '' ),
+				'published_at' => (string) ( $release['published_at'] ?? '' ),
+				'source'       => 'release',
 			);
 		}
 	}
 
-	if ( null === $best || '0' === $best['version'] ) {
-		return new WP_Error( 'sv_gh_empty', __( 'Nenhuma versão publicada encontrada no repositório.', 'savitri-file-bridge' ) );
+	if ( null === $melhor ) {
+		return $feed;
 	}
 
-	// Tags não têm .zip anexado: usa o pacote do repositório naquela etiqueta.
-	if ( '' === $best['zip'] ) {
-		$best['zip'] = 'https://api.github.com/repos/' . $repo . '/zipball/' . rawurlencode( $best['tag'] );
+	if ( '' === $melhor['zip'] ) {
+		$melhor['zip'] = 'https://api.github.com/repos/' . $repo . '/zipball/' . rawurlencode( $melhor['tag'] );
 	}
 
-	return $best;
+	return $melhor;
 }
 
 /**
