@@ -274,7 +274,7 @@ function sv_bridge_github_latest( $fresh = false ) {
 
 			$feed['zip'] = '' !== $zip
 				? $zip
-				: 'https://api.github.com/repos/' . $repo . '/zipball/' . rawurlencode( $feed['tag'] );
+				: 'https://github.com/' . $repo . '/releases/download/' . rawurlencode( $feed['tag'] ) . '/savitri-file-bridge.zip';
 		}
 
 		return $feed;
@@ -327,7 +327,7 @@ function sv_bridge_github_latest( $fresh = false ) {
 	}
 
 	if ( '' === $melhor['zip'] ) {
-		$melhor['zip'] = 'https://api.github.com/repos/' . $repo . '/zipball/' . rawurlencode( $melhor['tag'] );
+		$melhor['zip'] = 'https://github.com/' . $repo . '/releases/download/' . rawurlencode( $melhor['tag'] ) . '/savitri-file-bridge.zip';
 	}
 
 	return $melhor;

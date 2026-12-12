@@ -159,7 +159,9 @@ $GLOBALS['__http'] = array(
 $GLOBALS['__http_raw'] = array( $FEED_URL => feed( array( array( 'v2.5.0' ) ) ) );
 $latest = sv_bridge_github_latest( true );
 check( 'versão vem do feed mesmo sem API', ! is_wp_error( $latest ) && '2.5.0' === $latest['version'], is_wp_error( $latest ) ? $latest->get_error_message() : ( $latest['version'] ?? '' ) );
-check( 'zip cai no pacote da etiqueta', false !== strpos( (string) $latest['zip'], 'zipball' ), $latest['zip'] );
+// O .zip da release tem a pasta com o nome do plugin; o zipball do GitHub
+// traz 'usuario-repo-hash' e o WordPress instalaria no lugar errado.
+check( 'zip aponta para o anexo da release', false !== strpos( (string) $latest['zip'], '/releases/download/v2.5.0/savitri-file-bridge.zip' ), $latest['zip'] );
 
 echo "\n== Erros do GitHub são explicados ==\n";
 $GLOBALS['transients'] = array();
