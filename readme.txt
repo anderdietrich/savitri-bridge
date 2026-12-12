@@ -4,7 +4,7 @@ Tags: mcp, rest, files, theme, plugin
 Requires at least: 6.0
 Tested up to: 6.9
 Requires PHP: 7.4
-Stable tag: 2.9.0
+Stable tag: 2.9.3
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -115,6 +115,15 @@ Aviso: quem tiver a chave pode escrever código PHP no site. Trate como senha de
 e revogue quando o trabalho terminar.
 
 == Changelog ==
+
+= 2.9.3 =
+* Situação x data: `wp_update_post` com `status` sozinho não trocava mais `future` ↔ `publish`. A causa era o `post_date_gmt` herdado do banco: o núcleo reconcilia situação e data por ele, comparava a data antiga e desfazia a troca. O canal agora zera o gmt e deixa o núcleo recalcular a partir da data pedida.
+* A data informada sai 3 h adiantada: ela já é hora do site e era convertida pelo `gmt_offset` na mão. Agora vai como veio; um instante com deslocamento explícito (`2027-05-10T10:00:00-03:00`) é convertido para a hora do site.
+* `future` sem data futura é recusado com o motivo (`sv_bridge_agenda_data`), em vez de virar `publish` calado. `publish` com data futura no mesmo pedido vira `future` (agendar), e `publish` de um agendado publica agora, com a data de agora.
+* O teste de conteúdo passou a simular a reconciliação do núcleo — era o que faltava para o teste pegar esta falha.
+
+= 2.9.2 =
+* Atualização: o .zip vem do anexo da release, não do pacote da etiqueta.
 
 = 2.9.1 =
 * Consulta de versão pelo feed de releases do GitHub (releases.atom), que não consome cota da API. A API anônima limita por IP e a hospedagem compartilha o IP, o que deixava o painel em "Sem verificação" e o aviso "Não foi possível consultar o GitHub".
