@@ -24,7 +24,8 @@ defined( 'ABSPATH' ) || exit;
  * @return void
  */
 function sv_bridge_menu_icon_css() {
-	$url = SV_BRIDGE_URL_URL . 'assets/img/savitri.svg';
+	// O Bridge não define constante de URL: monta com plugins_url().
+	$url = plugins_url( 'assets/img/savitri.svg', SV_BRIDGE_FILE );
 	$sel = '#adminmenu .wp-menu-image img[src$="savitri.svg"],'
 		. '#adminmenu .wp-menu-image img[src$="savitri.png"]';
 
