@@ -456,3 +456,97 @@ function sv_bridge_upgrade_url() {
 		'upgrade-plugin_' . sv_bridge_plugin_basename()
 	);
 }
+
+/**
+ * A pasta que o .zip entrega (a primeira do arquivo) é a que o plugin usa?
+ *
+ * O atualizador do WordPress copia o zip para wp-content/upgrade e move a
+ * PRIMEIRA pasta de dentro dele para wp-content/plugins/<aquela pasta>. Se o
+ * zip vier com outro nome (um "savitri-seo-1.2.3/", ou um arquivo solto na
+ * raiz), o WordPress instala numa pasta nova e deixa a antiga no lugar: as
+ * duas aparecem na lista, só uma está ativa, e o plugin nunca substitui o
+ * antigo. Foi o que aconteceu com o zip publicado como "a.zip".
+ *
+ * Aqui o nome da pasta é conferido antes da instalação: se não bater com a
+ * pasta do plugin, ela é renomeada no diretório temporário. E, depois, a pasta
+ * de destino é a do plugin instalado — não a que veio no zip.
+ *
+ * @param string       $source        Caminho da pasta extraída.
+ * @param array        $remote_source Diretório temporário da instalação.
+ * @param WP_Upgrader  $upgrader      Instalador.
+ * @param array        $hook_extra    Contexto (plugin, tema, tipo).
+ * @return string|WP_Error
+ */
+function sv_bridge_source_selection( $source, $remote_source, $upgrader, $hook_extra = array() ) {
+	global $wp_filesystem;
+
+	if ( empty( $hook_extra['plugin'] ) || ! is_string( $hook_extra['plugin'] ) ) {
+		return $source;
+	}
+
+	$pasta = dirname( $hook_extra['plugin'] );
+
+	if ( '.' === $pasta || '' === $pasta ) {
+		return $source;
+	}
+
+	$origem = trailingslashit( $source );
+	$destino = trailingslashit( $remote_source ) . $pasta;
+
+	// O zip pode trazer um único arquivo .php na raiz, sem pasta.
+	if ( is_file( rtrim( $origem, '/' ) ) ) {
+		if ( ! $wp_filesystem->mkdir( $destino ) ) {
+			return new WP_Error( 'sv_update_pasta', __( 'Não foi possível criar a pasta do plugin.', 'savitri-file-bridge' ) );
+		}
+
+		$movido = $wp_filesystem->move( rtrim( $origem, '/' ), $destino . basename( rtrim( $origem, '/' ) ) );
+
+		return $movido ? $destino : new WP_Error( 'sv_update_pasta', __( 'Não foi possível mover o arquivo do plugin.', 'savitri-file-bridge' ) );
+	}
+
+	$atual = basename( rtrim( $origem, '/' ) );
+
+	if ( $atual === $pasta ) {
+		return $source;
+	}
+
+	if ( $wp_filesystem->exists( $destino ) ) {
+		$wp_filesystem->delete( $destino, true );
+	}
+
+	if ( $wp_filesystem->move( $origem, $destino ) ) {
+		return $destino;
+	}
+
+	return new WP_Error( 'sv_update_pasta', __( 'Não foi possível preparar a pasta do plugin para a atualização.', 'savitri-file-bridge' ) );
+}
+add_filter( 'upgrader_source_selection', 'sv_bridge_source_selection', 10, 4 );
+
+/**
+ * Depois da instalação, a pasta instalada é a do plugin, não a do zip.
+ *
+ * @param bool         $resposta Resultado.
+ * @param array        $dados    Dados da instalação.
+ * @param WP_Upgrader  $upgrader Instalador.
+ * @return bool
+ */
+function sv_bridge_post_install( $resposta, $dados, $upgrader = null ) {
+	if ( empty( $dados['plugin'] ) || ! is_string( $dados['plugin'] ) ) {
+		return $resposta;
+	}
+
+	$pasta = dirname( $dados['plugin'] );
+
+	if ( '.' === $pasta || '' === $pasta ) {
+		return $resposta;
+	}
+
+	if ( ! empty( $dados['destination'] ) && basename( $dados['destination'] ) !== $pasta ) {
+		if ( $upgrader && ! empty( $upgrader->result['destination'] ) && basename( $upgrader->result['destination'] ) !== $pasta ) {
+			$upgrader->result['destination'] = trailingslashit( dirname( $upgrader->result['destination'] ) ) . $pasta;
+		}
+	}
+
+	return $resposta;
+}
+add_filter( 'upgrader_post_install', 'sv_bridge_post_install', 10, 3 );

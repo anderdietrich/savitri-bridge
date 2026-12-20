@@ -1,9 +1,37 @@
 <?php
+
 /**
  * Testes do núcleo do plugin-ponte (sem WordPress).
  *
  * Roda com: php tests/run.php
  */
+/**
+ * --- atualização: a pasta do zip ---
+ * Stubs mínimos para exercitar os filtros de instalação sem WordPress.
+ */
+if ( ! class_exists( 'WP_Error' ) ) {
+	class WP_Error {
+		public $code;
+		public $message;
+		public function __construct( $code = '', $message = '' ) { $this->code = $code; $this->message = $message; }
+		public function get_error_code() { return $this->code; }
+		public function get_error_message() { return $this->message; }
+	}
+}
+if ( ! function_exists( 'trailingslashit' ) ) {
+	function trailingslashit( $s ) { return rtrim( (string) $s, '/\\' ) . '/'; }
+}
+if ( ! class_exists( 'SV_Fake_FS' ) ) {
+	class SV_Fake_FS {
+		public $log = array();
+		public $existe = array();
+		public function exists( $p ) { return isset( $this->existe[ $p ] ) || file_exists( $p ); }
+		public function mkdir( $p ) { $this->log[] = array( 'mkdir', $p ); return true; }
+		public function delete( $p, $r = false ) { $this->log[] = array( 'delete', $p ); return true; }
+		public function move( $de, $para ) { $this->log[] = array( 'move', $de, $para ); return true; }
+	}
+}
+
 
 // Só roda pela linha de comando.
 if ( PHP_SAPI !== 'cli' ) {
@@ -46,6 +74,10 @@ class WP_Bridge_Test_Helper {
 define( 'WP_CONTENT_DIR', sys_get_temp_dir() . '/svtest/wp-content' );
 
 require_once __DIR__ . '/../includes/class-sv-bridge-paths.php';
+// O updater define os filtros de instalação; aqui só as funções interessam.
+if ( ! function_exists( 'add_filter' ) ) { function add_filter() { return true; } }
+if ( ! function_exists( 'plugin_basename' ) ) { function plugin_basename( $p ) { return basename( dirname( $p ) ) . '/' . basename( $p ); } }
+require_once __DIR__ . '/../includes/class-sv-bridge-update.php';
 
 // --- Mini runner ----------------------------------------------------------
 $pass = 0;
@@ -113,6 +145,33 @@ expect_error( 'extensão phar', SV_Bridge_Paths::check_zip_entry( 'x/y.phar' ), 
 expect_error( 'byte nulo no zip', SV_Bridge_Paths::check_zip_entry( "a\0b.php" ), 'sv_bridge_zip_slip' );
 
 // --- Resultado ------------------------------------------------------------
+
+echo "\n== Atualização: pasta do zip ==\n";
+
+// O caso real: o zip publicado veio como "a.zip", com a pasta "savitri-savitri-file-bridge/"
+// (ou outra). Sem o filtro, o WordPress instalaria em plugins/<aquela pasta> e
+// deixaria a antiga no lugar — foi o que obrigou a desativar e excluir à mão.
+$GLOBALS['wp_filesystem'] = new SV_Fake_FS();
+
+$r = sv_bridge_source_selection( '/tmp/upgrade/outra-pasta', '/tmp/upgrade/', null, array( 'plugin' => 'savitri-file-bridge/savitri-file-bridge.php' ) );
+check( 'pasta com nome diferente é renomeada para a do plugin', '/tmp/upgrade/savitri-file-bridge' === $r );
+check( 'a pasta é movida para o nome certo', in_array( array( 'move', '/tmp/upgrade/outra-pasta/', '/tmp/upgrade/savitri-file-bridge' ), $GLOBALS['wp_filesystem']->log, true ) );
+
+// Já com o nome certo, nada é tocado.
+$GLOBALS['wp_filesystem']->log = array();
+$r = sv_bridge_source_selection( '/tmp/outro/savitri-file-bridge', '/tmp/outro/', null, array( 'plugin' => 'savitri-file-bridge/savitri-file-bridge.php' ) );
+check( 'pasta com o nome certo passa intacta', '/tmp/outro/savitri-file-bridge' === $r );
+check( 'e nenhum arquivo é mexido', 0 === count( $GLOBALS['wp_filesystem']->log ) );
+
+// Instalação de tema ou de pacote sem plugin: não interfere.
+check( 'sem plugin no contexto, devolve o que veio', '/x/y' === sv_bridge_source_selection( '/x/y', '/x/', null, array() ) );
+check( 'arquivo solto na raiz: não mexe', '/x/y' === sv_bridge_source_selection( '/x/y', '/x/', null, array( 'plugin' => 'savitri-file-bridge.php' ) ) );
+
+// Depois da instalação, o destino é a pasta do plugin.
+$up = new stdClass();
+$up->result = array( 'destination' => '/wp-content/plugins/pasta-errada' );
+sv_bridge_post_install( true, array( 'plugin' => 'savitri-file-bridge/savitri-file-bridge.php', 'destination' => '/wp-content/plugins/pasta-errada' ), $up );
+check( 'depois de instalar, o destino é a pasta do plugin', '/wp-content/plugins/savitri-file-bridge' === $up->result['destination'] );
 echo "\n----------------------------------------\n";
 echo "passou: $pass   falhou: $fail\n";
 exit( $fail > 0 ? 1 : 0 );
